@@ -19,6 +19,7 @@ import settingsRoutes from './routes/settingsRoutes.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -26,12 +27,25 @@ export function createApp() {
     })
   );
 
-  app.use(
+  const allowedOrigins = String(env.clientOrigin || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.use((req, res, next) => {
+    const sameHostOrigin = req.headers.host ? `${req.protocol}://${req.headers.host}` : null;
     cors({
-      origin: env.clientOrigin,
+      origin(origin, callback) {
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) return callback(null, true);
+        if (sameHostOrigin && origin === sameHostOrigin) return callback(null, true);
+        const err = new Error(`Origin ${origin} not allowed by CORS`);
+        err.statusCode = 403;
+        return callback(err);
+      },
       credentials: true,
-    })
-  );
+    })(req, res, next);
+  });
 
   app.use(
     rateLimit({
